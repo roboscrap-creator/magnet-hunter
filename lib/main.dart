@@ -406,6 +406,23 @@ class _HunterHomeScreenState extends State<HunterHomeScreen> {
                 _urlCtrl.text = url;
               }
             });
+            await tab.mobileCtrl?.runJavaScript('''
+              try {
+                window.open = function() { return null; };
+                window.alert = function() {};
+                window.confirm = function() { return false; };
+                document.querySelectorAll('a[target="_blank"]').forEach(function(a) {
+                  var h = (a.getAttribute('href') || '').toLowerCase();
+                  if (!h.startsWith('magnet:')) a.removeAttribute('target');
+                });
+                document.querySelectorAll('iframe, ins.adsbygoogle, [id*="ad-"], [class*="ad-"], [class*="popup"], [class*="overlay"]').forEach(function(el) {
+                  var s = (el.getAttribute('src') || el.id || el.className || '').toString().toLowerCase();
+                  if (s.includes('ad') || s.includes('pop') || s.includes('banner') || s.includes('bet') || s.includes('click')) {
+                    el.remove();
+                  }
+                });
+              } catch (e) {}
+            ''');
             if (_modoTurbo) {
               await tab.mobileCtrl?.runJavaScript(_jsAcelerador);
             }
@@ -416,10 +433,30 @@ class _HunterHomeScreenState extends State<HunterHomeScreen> {
           },
           onNavigationRequest: (req) {
             final u = req.url;
-            if (u.toLowerCase().startsWith('magnet:?')) {
+            final lower = u.toLowerCase();
+            if (lower.startsWith('magnet:?')) {
               _adicionarMagnets([u], tab.currentUrl);
               return NavigationDecision.prevent;
             }
+            const adKeywords = [
+              'doubleclick', 'googlesyndication', 'adservice', 'popads',
+              'popcash', 'adsterra', 'propellerads', 'exoclick', 'juicyads',
+              'onclick', 'outbrain', 'taboola', 'mgid', 'revcontent',
+              'highperformanceformat', 'profitablegate', 'topcreativeformat',
+              'effectivegatecpm', 'syndication', 'track.', 'tracker.',
+              'redirect', 'adclick', 'banner', 'casino', '1xbet', 'betano',
+              'bet365', 'blaze', 'tigrinho', 'fortune',
+            ];
+            if (adKeywords.any((k) => lower.contains(k))) {
+              return NavigationDecision.prevent;
+            }
+            try {
+              final curHost = Uri.parse(tab.currentUrl).host.toLowerCase();
+              final reqHost = Uri.parse(u).host.toLowerCase();
+              if (curHost.isNotEmpty && reqHost.isNotEmpty && !reqHost.endsWith(curHost) && !curHost.endsWith(reqHost)) {
+                return NavigationDecision.prevent;
+              }
+            } catch (_) {}
             return NavigationDecision.navigate;
           },
         ),
