@@ -107,6 +107,9 @@ class _HunterHomeScreenState extends State<HunterHomeScreen> {
   bool _autoScan = true;
   bool _modoTurbo = true;
   bool _httpRaspando = false;
+  bool _modoDesktop = false;
+  static const String _uaMobile = 'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36';
+  static const String _uaDesktop = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 
   @override
   void initState() {
@@ -204,7 +207,7 @@ class _HunterHomeScreenState extends State<HunterHomeScreen> {
     if (!document.getElementById('mh-turbo-style')) {
       var st = document.createElement('style');
       st.id = 'mh-turbo-style';
-      st.textContent = 'iframe, video, audio, object, embed, [class*="ads"], [id*="ads"], [class*="banner"], [class*="popup"] { display: none !important; visibility: hidden !important; } * { animation: none !important; transition: none !important; }';
+      st.textContent = 'iframe, video, audio, object, embed, ins.adsbygoogle, [class*="adsbygoogle"], [class*="ad-banner"], [class*="popup-ad"] { display: none !important; visibility: hidden !important; } * { animation: none !important; transition: none !important; }';
       (document.head || document.documentElement).appendChild(st);
     }
     document.querySelectorAll('a[target="_blank"]').forEach(function(a) { a.removeAttribute('target'); });
@@ -311,6 +314,29 @@ class _HunterHomeScreenState extends State<HunterHomeScreen> {
     }
   }
 
+  Future<void> _alternarModoDesktop() async {
+    if (isWindowsDesktop) return;
+    setState(() => _modoDesktop = !_modoDesktop);
+    final ua = _modoDesktop ? _uaDesktop : _uaMobile;
+    for (final t in _tabs) {
+      await t.mobileCtrl?.setUserAgent(ua);
+    }
+    if (_tabs.isNotEmpty) {
+      final ativa = _tabs[_activeTabIndex];
+      if (ativa.currentUrl.isNotEmpty) {
+        await ativa.mobileCtrl?.reload();
+      }
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 2),
+          content: Text(_modoDesktop ? 'Modo Computador ativado (recarregando...)' : 'Modo Celular ativado (recarregando...)'),
+        ),
+      );
+    }
+  }
+
   Future<void> _initWindowsTab(BrowserTab tab, String urlInicial) async {
     final ctrl = WebviewController();
     tab.winCtrl = ctrl;
@@ -382,7 +408,7 @@ class _HunterHomeScreenState extends State<HunterHomeScreen> {
 
     final ctrl = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setUserAgent('Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36')
+      ..setUserAgent(_modoDesktop ? _uaDesktop : _uaMobile)
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageStarted: (url) {
@@ -415,11 +441,11 @@ class _HunterHomeScreenState extends State<HunterHomeScreen> {
                   var h = (a.getAttribute('href') || '').toLowerCase();
                   if (!h.startsWith('magnet:')) a.removeAttribute('target');
                 });
-                document.querySelectorAll('iframe, ins.adsbygoogle, [id*="ad-"], [class*="ad-"], [class*="popup"], [class*="overlay"]').forEach(function(el) {
+                document.querySelectorAll('iframe, ins.adsbygoogle, [class*="adsbygoogle"], [class*="ad-banner"], [class*="popup-ad"]').forEach(function(el) {
+                  if (el.querySelector && el.querySelector('a[href^="magnet:"], [data-magnet]')) return;
                   var s = (el.getAttribute('src') || el.id || el.className || '').toString().toLowerCase();
-                  if (s.includes('ad') || s.includes('pop') || s.includes('banner') || s.includes('bet') || s.includes('click')) {
-                    el.remove();
-                  }
+                  if (s.includes('download')) return;
+                  el.remove();
                 });
               } catch (e) {}
             ''');
@@ -676,6 +702,17 @@ class _HunterHomeScreenState extends State<HunterHomeScreen> {
                       ),
                     ),
                   ),
+                  if (!isWindowsDesktop)
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: _modoDesktop ? 'Alternar para Modo Celular' : 'Alternar para Modo Computador',
+                      icon: Icon(
+                        _modoDesktop ? Icons.desktop_windows : Icons.smartphone,
+                        color: _modoDesktop ? Colors.cyanAccent : Colors.white70,
+                        size: 20,
+                      ),
+                      onPressed: _alternarModoDesktop,
+                    ),
                   IconButton(
                     tooltip: 'Turbo HTTP: raspar URL atual sem renderizar página',
                     icon: _httpRaspando
